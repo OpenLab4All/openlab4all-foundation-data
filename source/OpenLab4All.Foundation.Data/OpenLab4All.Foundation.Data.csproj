@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+
+    <PackageId>$(AssemblyName)</PackageId>
+    <Title>$(AssemblyName)</Title>
+    <Authors>OpenLab4All</Authors>
+    <Company>OpenLab4All</Company>
+    <VersionPrefix>2.$([System.DateTime]::Now.ToString("yy.MM.dd"))</VersionPrefix>
+    <Copyright>$(Authors) © $([System.DateTime]::Now.ToString("yyyy"))</Copyright>
+    <Description>Provider-independent data access contracts and DataSet mapping helpers.</Description>
+
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+
+    <RepositoryUrl>https://github.com/OpenLab4All/openlab4all-foundation-data</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="icon.png" Pack="true" PackagePath="" />
+    <None Update="README.md;README.es.md;USAGE.md;USAGE.es.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenLab4All.Foundation.Core" Version="2.26.12.23" />
+  </ItemGroup>
+
+</Project>
