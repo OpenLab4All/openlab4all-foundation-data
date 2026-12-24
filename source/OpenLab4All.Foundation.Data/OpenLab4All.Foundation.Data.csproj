@@ -10,7 +10,8 @@
     <Title>$(AssemblyName)</Title>
     <Authors>OpenLab4All</Authors>
     <Company>OpenLab4All</Company>
-    <VersionPrefix>2.$([System.DateTime]::Now.ToString("yy.MM.dd"))</VersionPrefix>
+    <ReleaseRevision Condition="'$(ReleaseRevision)' == ''">1</ReleaseRevision>
+    <VersionPrefix>2.$([System.DateTime]::Now.ToString("yy.Mdd")).$(ReleaseRevision)</VersionPrefix>
     <Copyright>$(Authors) © $([System.DateTime]::Now.ToString("yyyy"))</Copyright>
     <Description>Provider-independent data access contracts and DataSet mapping helpers.</Description>
 
@@ -31,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="OpenLab4All.Foundation.Core" Version="2.26.12.23" />
+    <PackageReference Include="OpenLab4All.Foundation.Core" Version="2.26.1223.1" />
   </ItemGroup>
 
 </Project>
