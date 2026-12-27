@@ -32,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="OpenLab4All.Foundation.Core" Version="2.26.1223.1" />
+    <PackageReference Include="OpenLab4All.Foundation.Core" Version="2.26.1224.1" />
   </ItemGroup>
 
 </Project>

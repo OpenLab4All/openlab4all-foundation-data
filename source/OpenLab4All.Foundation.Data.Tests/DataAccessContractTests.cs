@@ -115,6 +115,71 @@ public class DataAccessContractTests
       }, source.Token));
   }
 
+  private sealed class Product(DataRow row)
+  {
+    public int Id { get; } = row.Field<int>("Id");
+  }
+
+  [Fact]
+  public async Task ProcedureExtensions_KeepWarningAndSuccessfulData()
+  {
+    using var ds = new DataSet();
+    var table = ds.Tables.Add("Products");
+    table.Columns.Add("Id", typeof(int));
+    table.Rows.Add(0);
+    var access = CreateAccess(Result<DataSet>.Warning(ds, "Partial results"));
+
+    var mapped = await access.ExecuteProcedureAsync("ReadProducts", data => data.Tables.Count);
+    var list = await access.ExecuteProcedureListAsync<Product>("ReadProducts");
+
+    foreach (var result in new IResult[] { mapped, list })
+    {
+      Assert.True(result.Success);
+      Assert.Equal(eResultSeverity.Warning, result.Severity);
+      Assert.Equal("Partial results", result.Message);
+      Assert.Null(result.Error);
+    }
+    Assert.Equal(1, mapped.Data);
+    Assert.Equal(0, Assert.Single(list.Data!).Id);
+  }
+
+  [Theory]
+  [InlineData(eResultSeverity.Error)]
+  [InlineData(eResultSeverity.Critical)]
+  public async Task ProcedureExtensions_ForwardFailureWithoutCallingTheMapper(eResultSeverity severity)
+  {
+    var error = new TimeoutException();
+    var access = CreateAccess(Result<DataSet>.Fail("Procedure failed.", severity, error));
+    bool called = false;
+
+    var mapped = await access.ExecuteProcedureAsync("ReadProducts", _ => called = true);
+    var list = await access.ExecuteProcedureListAsync<Product>("ReadProducts");
+
+    Assert.False(called);
+    Assert.Null(list.Data);
+    foreach (var result in new IResult[] { mapped, list })
+    {
+      Assert.False(result.Success);
+      Assert.Equal(severity, result.Severity);
+      Assert.Equal("Procedure failed.", result.Message);
+      Assert.Same(error, result.Error);
+    }
+  }
+
+  [Fact]
+  public async Task ProcedureExtensions_RejectMissingDataSetBeforeMapping()
+  {
+    var access = CreateAccess(Result<DataSet>.Ok(null!));
+
+    var mapped = await access.ExecuteProcedureAsync("ReadProducts", _ => 1);
+    var list = await access.ExecuteProcedureListAsync<Product>("ReadProducts");
+
+    Assert.False(mapped.Success);
+    Assert.Equal("The provider returned no data set.", mapped.Message);
+    Assert.False(list.Success);
+    Assert.Equal(mapped.Message, list.Message);
+  }
+
   [Fact]
   public void ConnectionString_DiagnosticsOmitSecretsAndUnknownSettings()
   {

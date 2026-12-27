@@ -1,10 +1,13 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenLab4All.Foundation.Core;
 using OpenLab4All.Foundation.Data.Abstractions;
 using OpenLab4All.Foundation.Data.Commands;
+using OpenLab4All.Foundation.Data.Mapping;
 
 namespace OpenLab4All.Foundation.Data.Extensions
 {
@@ -45,6 +48,45 @@ namespace OpenLab4All.Foundation.Data.Extensions
       return Map(result, transform, cancellationToken);
     }
 
+    /// <summary>Executes a stored procedure asynchronously and maps its complete <see cref="DataSet"/> on success.</summary>
+    /// <typeparam name="T">The value returned by the mapping function.</typeparam>
+    /// <param name="access">The provider or transaction that executes the procedure.</param>
+    /// <param name="procedureName">The stored procedure name accepted by the provider.</param>
+    /// <param name="transform">A synchronous function that maps the returned tables to a value.</param>
+    /// <param name="parameters">Optional native parameters in binding order. Read output values after awaiting the call.</param>
+    /// <param name="commandTimeoutSeconds">Timeout in seconds. Null keeps the provider default. Zero is passed through.</param>
+    /// <param name="cancellationToken">The caller's optional cancellation token.</param>
+    /// <returns>The mapped value with the original severity and message, or a failed result.</returns>
+    /// <remarks>Provider failures bypass the mapper and retain the original error. A missing data set or a mapping error produces a failed result.</remarks>
+    /// <exception cref="ArgumentNullException">The access instance or mapping function is null.</exception>
+    /// <exception cref="ArgumentException">The procedure name is blank or the parameter sequence contains a null entry.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The timeout is negative.</exception>
+    /// <exception cref="OperationCanceledException">The operation observes cancellation requested by the caller.</exception>
+    public static Task<Result<T>> ExecuteProcedureAsync<T>(this IDataAccess access, string procedureName,
+      Func<DataSet, T> transform, IEnumerable<DbParameter>? parameters = null,
+      int? commandTimeoutSeconds = null, CancellationToken cancellationToken = default)
+      => access.ExecuteDataSetAsync(DataCommand.Procedure(procedureName, parameters, commandTimeoutSeconds),
+        transform, cancellationToken);
+
+    /// <summary>Executes a stored procedure asynchronously and maps the first table to a list in row order.</summary>
+    /// <typeparam name="T">The element type with a public constructor that accepts a <see cref="DataRow"/>.</typeparam>
+    /// <param name="access">The provider or transaction that executes the procedure.</param>
+    /// <param name="procedureName">The stored procedure name accepted by the provider.</param>
+    /// <param name="parameters">Optional native parameters in binding order. Read output values after awaiting the call.</param>
+    /// <param name="commandTimeoutSeconds">Timeout in seconds. Null keeps the provider default. Zero is passed through.</param>
+    /// <param name="cancellationToken">The caller's optional cancellation token.</param>
+    /// <returns>The mapped list with the original severity and message, or a failed result.</returns>
+    /// <remarks>An empty first table yields an empty list. Later tables are ignored. A missing first table or a row mapping error produces a failed result.</remarks>
+    /// <exception cref="ArgumentNullException">The access instance is null.</exception>
+    /// <exception cref="ArgumentException">The procedure name is blank or the parameter sequence contains a null entry.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The timeout is negative.</exception>
+    /// <exception cref="OperationCanceledException">The operation observes cancellation requested by the caller.</exception>
+    public static Task<Result<List<T>>> ExecuteProcedureListAsync<T>(this IDataAccess access, string procedureName,
+      IEnumerable<DbParameter>? parameters = null, int? commandTimeoutSeconds = null,
+      CancellationToken cancellationToken = default)
+      => access.ExecuteProcedureAsync(procedureName, ds => DataSetMapper.MapList<T>(ds),
+        parameters, commandTimeoutSeconds, cancellationToken);
+
     private static void Validate<T>(IDataAccess access, DataCommand command, Func<DataSet, T> transform)
     {
       if (access == null)
@@ -58,7 +100,7 @@ namespace OpenLab4All.Foundation.Data.Extensions
     private static Result<T> Map<T>(Result<DataSet> source, Func<DataSet, T> transform, CancellationToken token)
     {
       if (!source.Success)
-        return Result<T>.Fail(source.Message, source.Severity, source.Error);
+        return source.AsFailure<T>();
       if (source.Data == null)
         return Result<T>.Fail("The provider returned no data set.");
 

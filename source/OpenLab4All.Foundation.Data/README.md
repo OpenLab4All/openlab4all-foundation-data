@@ -1,18 +1,16 @@
 # OpenLab4All.Foundation.Data
 
-**English** · [Español](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1223.1/source/OpenLab4All.Foundation.Data/README.es.md) · [Integration guide](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1223.1/source/OpenLab4All.Foundation.Data/USAGE.md)
+**English** · [Español](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1226.1/source/OpenLab4All.Foundation.Data/README.es.md) · [Integration guide](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1226.1/source/OpenLab4All.Foundation.Data/USAGE.md)
 
-Use one ADO.NET API for queries, writes, scalar values and transactions. Map results from any compatible reader. Data 2.x targets **.NET Standard 2.1**. NuGet resolves `OpenLab4All.Foundation.Core` 2.26.1223.1 or later. Choose a database driver and adapter separately.
+Use one ADO.NET API for queries, writes, scalar values and transactions. Map results from any compatible reader. Data 2.x targets **.NET Standard 2.1**. NuGet resolves `OpenLab4All.Foundation.Core` 2.26.1224.1 or later. Choose a database driver and adapter separately.
 
 ## Install
 
-For a local build, put the Data and Core packages in a `packages` folder next to the application project. Run this command from the project directory, replacing the example version with the version on the Data package.
+Run this command from the project directory with NuGet.org configured as a package source.
 
 ```sh
-dotnet add package OpenLab4All.Foundation.Data --source ./packages --version 2.26.1223.1
+dotnet add package OpenLab4All.Foundation.Data --version 2.26.1226.1
 ```
-
-For a configured feed that carries both packages, omit `--source ./packages` and select the available Data 2.x version.
 
 ## Quick start
 
@@ -37,12 +35,14 @@ else
   Console.WriteLine("No matching product.");
 ```
 
-`TryMapSingle` returns false for an empty table and throws if more than one row matches. The [integration guide](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1223.1/source/OpenLab4All.Foundation.Data/USAGE.md) shows how to use a provider, pass parameters, read Core results and commit a transaction.
+`TryMapSingle` returns false for an empty table and throws if more than one row matches. The [integration guide](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/v2.26.1226.1/source/OpenLab4All.Foundation.Data/USAGE.md) shows how to use a provider, pass parameters, read Core results and commit a transaction.
 
 ## Choose an operation
 
 | Task | Entry point |
 |---|---|
+| Read a list from the first table of a stored procedure | `ExecuteProcedureListAsync<T>` |
+| Transform the complete `DataSet` from a stored procedure | `ExecuteProcedureAsync<T>` |
 | Check a connection | `IDataAccess.TestConnectionAsync` |
 | Describe a query or stored procedure | `DataCommand.Text`, `DataCommand.Procedure` |
 | Load one or more tables | `ExecuteDataSetAsync`, `DataSetLoader.LoadAsync` |
@@ -52,10 +52,12 @@ else
 | Process rows as they arrive | `IDataReaderAccess.ExecuteReaderAsync` |
 | Group commands on one connection | `ITransactionalDataAccess.BeginTransactionAsync` |
 
-Synchronous counterparts are available. Check `Success` before reading `Data`. A warning is a successful result with a message. Reader and transaction support are optional provider capabilities.
+Import `OpenLab4All.Foundation.Data.Extensions` to call the first two methods on `IDataAccess` or `IDataTransaction`. The list mapper calls a public `T(DataRow)` constructor for each row. An empty first table yields an empty list. A missing table produces a failure.
+
+Check `Success` before reading `Data`. A warning is a successful result with a message. Reader and transaction support are optional provider capabilities.
 
 ## Documentation and license
 
-The guide and language links point to tag `v2.26.1223.1`. The package root includes the English and Spanish README and USAGE files for your installed version. A separate XML file beside the DLL provides IntelliSense help.
+The package root includes the English and Spanish README and USAGE files for your installed version. A separate XML file beside the DLL provides IntelliSense help.
 
 [Source](https://github.com/OpenLab4All/openlab4all-foundation-data) · [Apache License 2.0](https://github.com/OpenLab4All/openlab4all-foundation-data/blob/main/LICENSE)

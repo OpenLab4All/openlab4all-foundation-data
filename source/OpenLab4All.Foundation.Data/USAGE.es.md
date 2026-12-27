@@ -108,6 +108,58 @@ Leer `Value` cuando `HasValue` es false genera una excepción. Utiliza `ExecuteS
 - El comando copia la secuencia y conserva los objetos de parámetros nativos. Lee los valores de salida y retorno al terminar la operación. Utiliza parámetros nuevos para llamadas concurrentes.
 - Un tiempo de espera nulo conserva el valor predeterminado del controlador. El cero se transmite tal cual y los valores negativos se rechazan. El tiempo de espera de conexión se configura por separado.
 
+## Llamar a un procedimiento almacenado
+
+Importa `OpenLab4All.Foundation.Data.Extensions`. Ambas extensiones funcionan con `IDataAccess` y con una transacción `IDataTransaction` activa. El proveedor debe admitir `CommandType.StoredProcedure`. Usa el nombre del procedimiento que espera el proveedor y pasa los valores mediante parámetros.
+
+### Obtener una lista tipada
+
+Usa `ExecuteProcedureListAsync<T>` cuando cada fila de la primera tabla represente un elemento. Estos ejemplos esperan un entero `Id` y una cadena `Name` que admite nulos. El constructor público `Item(DataRow)` define cómo leer cada columna.
+
+```csharp
+sealed record Item(int Id, string? Name)
+{
+  public Item(DataRow row)
+    : this(row.Field<int>("Id"), row.Field<string?>("Name")) { }
+}
+
+static Task<Result<List<Item>>> ReadItemsAsync(IDataAccess db, CancellationToken token)
+  => db.ExecuteProcedureListAsync<Item>("inventory.ReadItems", cancellationToken: token);
+
+static Task<Result<List<Item>>> ReadByCategoryAsync(
+  IDataAccess db, int categoryId, CancellationToken token)
+  => db.ExecuteProcedureListAsync<Item>("inventory.ReadByCategory",
+    [db.CreateParameter("@categoryId", DbType.Int32, categoryId)],
+    commandTimeoutSeconds: 30, cancellationToken: token);
+```
+
+La lista conserva el orden de las filas y los duplicados. Si la primera tabla está vacía, la operación devuelve una lista vacía con éxito aunque otra tabla contenga filas. La operación falla si falta la primera tabla, si al mapear una fila falta el constructor o si el valor de una columna es incompatible. Comprueba `Success` antes de usar la lista.
+
+### Aplicar un mapeo personalizado
+
+Usa `ExecuteProcedureAsync` para elegir otra tabla, combinar tablas o aplicar una regla a varias filas. En este ejemplo, el procedimiento devuelve los lotes en orden. La última fila debe contener un resumen y es válido que la cantidad de filas insertadas sea cero.
+
+```csharp
+static Task<Result<(int Batch, int Inserted)>> ReadSummaryAsync(
+  IDataAccess db, int importId, CancellationToken token)
+  => db.ExecuteProcedureAsync("inventory.ReadImportSummary", ReadLastBatch,
+    [db.CreateParameter("@importId", DbType.Int32, importId)],
+    cancellationToken: token);
+
+static (int Batch, int Inserted) ReadLastBatch(DataSet data)
+{
+  if (data.Tables.Count == 0 || data.Tables[0].Rows.Count == 0)
+    throw new DataException("Expected a batch summary.");
+
+  var row = data.Tables[0].Rows[^1];
+  return (row.Field<int>("Batch"), row.Field<int>("Inserted"));
+}
+```
+
+Si falla el proveedor, la extensión omite la función de mapeo y conserva la severidad, el mensaje y la excepción originales. Si el mapeo tiene éxito, conserva las advertencias. Si la función lanza una excepción de mapeo, el resultado indica un fallo y `Error` contiene esa excepción. La extensión no repite la llamada. El mapeo puede fallar después de que el procedimiento haya escrito datos.
+
+Ambas extensiones cargan el `DataSet` completo antes de mapear. Para resultados grandes, considera usar un lector. Si el procedimiento solo informa la cantidad de filas afectadas, pasa `DataCommand.Procedure(...)` a `ExecuteNonQueryAsync`.
+
 ## Mapear tablas y filas
 
 La consulta siguiente debe devolver una primera tabla con una columna entera `ProductId`. La extensión invoca el mapeador solo después de una carga exitosa. Conserva la severidad y el mensaje en caso de éxito, transmite el fallo original y convierte las excepciones del mapeo en resultados fallidos.
@@ -166,7 +218,7 @@ static async Task<Result> SavePairAsync(ITransactionalDataAccess db,
 {
   var started = await db.BeginTransactionAsync(token);
   if (!started.Success)
-    return Result.Fail(started.Message, started.Severity, started.Error);
+    return started.WithoutData();
 
   await using var transaction = started.Data
     ?? throw new InvalidOperationException("The provider returned no transaction.");
@@ -177,7 +229,7 @@ static async Task<Result> SavePairAsync(ITransactionalDataAccess db,
   {
     var write = await transaction.ExecuteNonQueryAsync(command, token);
     if (!write.Success)
-      return Result.Fail(write.Message, write.Severity, write.Error);
+      return write.WithoutData();
     if (write.Severity == eResultSeverity.Warning)
       Console.WriteLine(write.Message);
     if (write.Data != 1)
@@ -200,7 +252,7 @@ Una vez que el proveedor recibe la solicitud de confirmación o reversión, la i
 
 ## Migración desde Data 1.x
 
-Sustituye `ExecuteQuery` y `ExecuteProcedure` por `ExecuteDataSet` y el método de creación de `DataCommand` correspondiente. Aplica el mismo cambio a los métodos asíncronos. Utiliza `MapFirst` o `MapFirstOrDefault` donde antes se tomaba la primera fila. Revisa las consultas escalares que utilizaban un valor predeterminado ante la ausencia de datos. El adaptador del proveedor debe implementar los contratos 2.x.
+Para consultas de texto, combina `DataCommand.Text` con `ExecuteDataSet` o `ExecuteDataSetAsync`. Para procedimientos almacenados, elige `ExecuteProcedureListAsync<T>` o `ExecuteProcedureAsync` según el mapeo. Si necesitas el `DataSet` original o una ejecución síncrona, usa `DataCommand.Procedure` con `ExecuteDataSetAsync` o `ExecuteDataSet`. Utiliza `MapFirst` o `MapFirstOrDefault` donde antes se tomaba la primera fila. Revisa las consultas escalares que utilizaban un valor predeterminado ante la ausencia de datos. El adaptador del proveedor debe implementar los contratos 2.x.
 
 ## Consultar esta guía desde otro proyecto
 

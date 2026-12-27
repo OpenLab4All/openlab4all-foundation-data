@@ -108,6 +108,58 @@ Accessing `Value` without `HasValue` throws. Use `ExecuteScalarAsync<T>` when a 
 - A command copies the sequence and keeps the native parameter objects. Read output and return values after the operation finishes. Use fresh parameters for concurrent calls.
 - A null command timeout keeps the driver's default. Zero is passed through and negative values are rejected. A connection timeout is a separate setting.
 
+## Call a stored procedure
+
+Import `OpenLab4All.Foundation.Data.Extensions`. Both extensions work on `IDataAccess` and on an active `IDataTransaction`. They use `CommandType.StoredProcedure`, so the provider must support it. Use the procedure name expected by the provider and pass values through parameters.
+
+### Read a typed list
+
+Use `ExecuteProcedureListAsync<T>` when each row in the first table represents one item. These examples expect an integer `Id` and a nullable string `Name`. The public `Item(DataRow)` constructor decides how to read each column.
+
+```csharp
+sealed record Item(int Id, string? Name)
+{
+  public Item(DataRow row)
+    : this(row.Field<int>("Id"), row.Field<string?>("Name")) { }
+}
+
+static Task<Result<List<Item>>> ReadItemsAsync(IDataAccess db, CancellationToken token)
+  => db.ExecuteProcedureListAsync<Item>("inventory.ReadItems", cancellationToken: token);
+
+static Task<Result<List<Item>>> ReadByCategoryAsync(
+  IDataAccess db, int categoryId, CancellationToken token)
+  => db.ExecuteProcedureListAsync<Item>("inventory.ReadByCategory",
+    [db.CreateParameter("@categoryId", DbType.Int32, categoryId)],
+    commandTimeoutSeconds: 30, cancellationToken: token);
+```
+
+The list preserves row order and duplicates. An empty first table gives a successful empty list even if another table contains rows. A missing first table, a missing constructor when mapping a row or an incompatible column value gives a failed result. Check `Success` before using the list.
+
+### Apply a custom mapping
+
+Use `ExecuteProcedureAsync` to select a different table, combine tables or apply a rule to several rows. Here the procedure returns batches in order. The last row must contain a summary, and zero inserted rows is valid.
+
+```csharp
+static Task<Result<(int Batch, int Inserted)>> ReadSummaryAsync(
+  IDataAccess db, int importId, CancellationToken token)
+  => db.ExecuteProcedureAsync("inventory.ReadImportSummary", ReadLastBatch,
+    [db.CreateParameter("@importId", DbType.Int32, importId)],
+    cancellationToken: token);
+
+static (int Batch, int Inserted) ReadLastBatch(DataSet data)
+{
+  if (data.Tables.Count == 0 || data.Tables[0].Rows.Count == 0)
+    throw new DataException("Expected a batch summary.");
+
+  var row = data.Tables[0].Rows[^1];
+  return (row.Field<int>("Batch"), row.Field<int>("Inserted"));
+}
+```
+
+A provider failure skips the mapping function and keeps the original severity, message and exception. A successful mapping preserves any warning. If the function throws a mapping exception, the result fails and `Error` holds that exception. The extension does not repeat the call. A mapping failure can occur after the procedure has written data.
+
+Both extensions load the entire `DataSet` before mapping. For large results, consider a reader. For a procedure that only reports an affected row count, pass `DataCommand.Procedure(...)` to `ExecuteNonQueryAsync`.
+
 ## Map tables and rows
 
 The following query must return a first table with an integer `ProductId` column. The extension invokes the mapper only after a successful load. It keeps the severity and message on success, forwards the original failure and wraps mapping exceptions in a failed result.
@@ -166,7 +218,7 @@ static async Task<Result> SavePairAsync(ITransactionalDataAccess db,
 {
   var started = await db.BeginTransactionAsync(token);
   if (!started.Success)
-    return Result.Fail(started.Message, started.Severity, started.Error);
+    return started.WithoutData();
 
   await using var transaction = started.Data
     ?? throw new InvalidOperationException("The provider returned no transaction.");
@@ -177,7 +229,7 @@ static async Task<Result> SavePairAsync(ITransactionalDataAccess db,
   {
     var write = await transaction.ExecuteNonQueryAsync(command, token);
     if (!write.Success)
-      return Result.Fail(write.Message, write.Severity, write.Error);
+      return write.WithoutData();
     if (write.Severity == eResultSeverity.Warning)
       Console.WriteLine(write.Message);
     if (write.Data != 1)
@@ -200,7 +252,7 @@ Once the provider receives a completion request, the shared implementation rejec
 
 ## Moving from Data 1.x
 
-Replace `ExecuteQuery` and `ExecuteProcedure` with `ExecuteDataSet` and the appropriate `DataCommand` factory. The same change applies to the async methods. Use `MapFirst` or `MapFirstOrDefault` where the first row previously won. Review scalar calls that used a default value for missing data. The provider adapter must implement the 2.x contracts.
+For text queries, pair `DataCommand.Text` with `ExecuteDataSet` or `ExecuteDataSetAsync`. For stored procedures, choose `ExecuteProcedureListAsync<T>` or `ExecuteProcedureAsync` based on the mapping. To get the original `DataSet` or run synchronously, use `DataCommand.Procedure` with `ExecuteDataSetAsync` or `ExecuteDataSet`. Use `MapFirst` or `MapFirstOrDefault` where the first row previously won. Review scalar calls that used a default value for missing data. The provider adapter must implement the 2.x contracts.
 
 ## Find this guide from another project
 
